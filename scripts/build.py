@@ -161,34 +161,15 @@ def build():
         open(os.path.join(OUT, "univ", f"{slug}.html"), "w", encoding="utf-8").write(
             page(f"{name}の総合型選抜・推薦入試一覧", body, desc, path_depth=1))
 
-    # ---- トップ（大学一覧）
-    groups, seen = [], set()
-    for mrow in master:
-        if mrow["大学群"] not in seen: seen.add(mrow["大学群"]); groups.append(mrow["大学群"])
-    trs = []
-    for mrow in master:
-        name = mrow["大学名"]
-        rows = by_univ.get(name, [])
-        if not rows or name not in SLUGS: continue
-        n_sogo = sum(1 for r in rows if "総合型" in (r.get("入試種別") or ""))
-        n_sui = sum(1 for r in rows if "推薦" in (r.get("入試種別") or ""))
-        n_ok = sum(1 for r in rows if (r.get("信頼度") or "").strip() in ("A", "B"))
-        trs.append(f'''<tr data-name="{esc(name)}" data-group="{esc(mrow["大学群"])}">
-<td><a class="univ-link" href="univ/{SLUGS[name]}.html">{esc(name)}</a></td><td>{esc(mrow["大学群"])}</td>
-<td>{n_sogo}</td><td>{n_sui}</td><td>{n_ok}/{len(rows)}</td>
-<td class="meta">{esc((mrow.get("スケジュール概要") or "")[:48])}</td></tr>''')
-    options = "".join(f'<option value="{esc(g)}">{esc(g)}</option>' for g in groups)
-    body = f'''<h1>総合型選抜・学校推薦型選抜 実施大学一覧</h1>
-<p class="lede">全国{len(by_univ)}大学・{len(exam)}方式の募集人数・倍率・出願期間を、公式募集要項と照合したうえで掲載しています。大学名をクリックすると学部・方式別の詳細が確認できます。</p>
-<div class="note">本データは各大学の公式募集要項・公表資料に基づき、行ごとに検証状況（確認済/未検証）を明示しています。指定校推薦は掲載対象外です。詳しくは<a href="about.html">データについて</a>。</div>
-<div class="filters"><input id="q" type="search" placeholder="大学名で検索"><select id="g"><option value="">すべての大学群</option>{options}</select></div>
-<div class="tablewrap"><table>
-<thead><tr><th>大学</th><th>大学群</th><th>総合型</th><th>推薦</th><th>検証済み</th><th>出願時期の目安</th></tr></thead>
-<tbody>{"".join(trs)}</tbody></table></div>
-<script src="assets/filter.js"></script>'''
+    # ---- トップ（マトリクス）＋出願カレンダー
+    import matrix_page
+    dataset = matrix_page.build_dataset(exam, master, SLUGS)
+    open(os.path.join(OUT, "assets", "matrix.css"), "w", encoding="utf-8").write(matrix_page.MATRIX_CSS)
+    open(os.path.join(OUT, "assets", "matrix.js"), "w", encoding="utf-8").write(matrix_page.MATRIX_JS)
     open(os.path.join(OUT, "index.html"), "w", encoding="utf-8").write(
-        page("総合型選抜・学校推薦型選抜の大学別データベース", body,
-             "総合型選抜（旧AO入試）・学校推薦型選抜を実施する全国48大学の募集人数・倍率・出願期間・評定要件を公式要項ベースで掲載。"))
+        matrix_page.render_index(dataset, CFG, len(exam)))
+    open(os.path.join(OUT, "calendar.html"), "w", encoding="utf-8").write(
+        matrix_page.render_calendar(exam, CFG, SLUGS))
 
     # ---- about
     body = f'''<h1>データについて（ポリシー・免責）</h1>
@@ -221,7 +202,7 @@ def build():
     open(os.path.join(OUT, "changelog.html"), "w", encoding="utf-8").write(page("更新履歴", body, "総合型選抜ナビのデータ更新履歴。"))
 
     # ---- sitemap / robots
-    urls = [f'{CFG["site_origin"]}/'] + [f'{CFG["site_origin"]}/univ/{s}.html' for n, s in SLUGS.items() if n in by_univ] \
+    urls = [f"{CFG["site_origin"]}/", f"{CFG["site_origin"]}/calendar.html"] + [f'{CFG["site_origin"]}/univ/{s}.html' for n, s in SLUGS.items() if n in by_univ] \
          + [f'{CFG["site_origin"]}/about.html', f'{CFG["site_origin"]}/changelog.html']
     sm = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + \
          "".join(f"<url><loc>{u}</loc><lastmod>{TODAY}</lastmod></url>\n" for u in urls) + "</urlset>"
