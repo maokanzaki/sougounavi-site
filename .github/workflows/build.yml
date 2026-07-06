@@ -1,0 +1,30 @@
+name: build-and-deploy
+on:
+  push: { branches: [main] }
+  schedule:
+    - cron: '0 21 * * 0'   # 毎週月曜 6:00 JST
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: fetch latest sheet data (fallback to committed data)
+        run: python scripts/fetch_data.py || echo "sheet fetch failed; using committed data"
+      - name: build site
+        run: python scripts/build.py
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: site }
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: ${{ steps.deployment.outputs.page_url }} }
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
